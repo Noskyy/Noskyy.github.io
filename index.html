@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tavolo degli Anagrammi</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap">
+<style>
+/* Layout: a single-column workbench — phrase input, toolbar, a felt game table, then the result diagram. Deliberately dark-only. */
+:root {
+  color-scheme: dark;
+  --bg: #182024;
+  --surface: #1f292e;
+  --btn: #2a373d;
+  --btn-hover: #33434a;
+  --board: #1d282c;
+  --dot: #2b3a40;
+  --line: #34454c;
+  --fg: #e7e2d6;
+  --muted: #94a5a1;
+  --tile: #dccdab;
+  --tile-edge: #a38f68;
+  --tile-ink: #2b251b;
+  --accent: #f0b46a;
+  --accent-ink: #2a1c0b;
+  --accent-soft: rgba(240, 180, 106, 0.14);
+  --mono-line: #cfc8b8;
+  --shadow: rgba(0, 0, 0, 0.38);
+  --f-display: "Fredoka", "Nunito Sans", system-ui, sans-serif;
+  --f-body: "Nunito Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --t: 46px;
+}
+[hidden] { display: none !important; }
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--f-body); font-size: 15px; line-height: 1.5; }
+
+.wrap {
+  max-width: 1100px; margin: 0 auto;
+  padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+
+/* Header */
+.masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.brand { display: flex; flex-direction: column; gap: 6px; }
+.brand .eyebrow { font-family: var(--f-display); font-weight: 500; color: var(--muted); font-size: 17px; letter-spacing: .02em; }
+.brand-tiles { display: flex; gap: 5px; flex-wrap: wrap; }
+.brand-tiles span {
+  width: 34px; height: 34px; border-radius: 6px; display: grid; place-items: center;
+  background: var(--tile); color: var(--tile-ink); font-family: var(--f-display); font-weight: 600; font-size: 19px;
+  box-shadow: 0 3px 0 var(--tile-edge);
+}
+.brand-tiles span:nth-child(3n+1) { transform: rotate(-3deg) translateY(1px); }
+.brand-tiles span:nth-child(4n+2) { transform: rotate(2.5deg) translateY(-2px); }
+.brand-tiles span:nth-child(5n) { transform: rotate(-1.5deg) translateY(2px); }
+.tagline { color: var(--muted); max-width: 46ch; margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Compose */
+.compose { display: flex; flex-direction: column; gap: 6px; }
+.compose label { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.compose-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.compose input {
+  flex: 1 1 260px; min-width: 0;
+  font: 600 18px/1.2 var(--f-body); color: var(--fg);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px;
+}
+.compose input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Buttons */
+button { font: inherit; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--btn); color: var(--fg); border: 1px solid var(--line); border-radius: 10px;
+  padding: 9px 14px; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap;
+  transition: background .15s;
+}
+.btn:hover { background: var(--btn-hover); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+kbd {
+  font: 700 11px/1 var(--f-body); padding: 3px 5px; border-radius: 4px;
+  border: 1px solid var(--line); color: var(--muted); background: var(--bg);
+}
+.btn.primary kbd { color: var(--accent-ink); border-color: rgba(42, 28, 11, .35); background: transparent; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.tool-group { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Board */
+.board {
+  position: relative; overflow: hidden;
+  height: clamp(300px, 50vh, 440px); min-height: 220px;
+  resize: vertical;
+  background-color: var(--board);
+  background-image: radial-gradient(var(--dot) 1.3px, transparent 1.6px);
+  background-size: 22px 22px;
+  border: 1px solid var(--line); border-radius: 16px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: crosshair;
+}
+.board:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile {
+  position: absolute; left: 0; top: 0;
+  width: var(--t); height: var(--t);
+  border-radius: calc(var(--t) * .17);
+  background: var(--tile); color: var(--tile-ink);
+  font-family: var(--f-display); font-weight: 600; font-size: calc(var(--t) * .5); line-height: 1;
+  display: grid; place-items: center;
+  box-shadow: 0 3px 0 var(--tile-edge), 0 6px 10px var(--shadow);
+  cursor: grab; touch-action: none;
+  will-change: transform;
+}
+.tile.sel { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+.tile.dragging { cursor: grabbing; box-shadow: 0 3px 0 var(--tile-edge), 0 16px 24px var(--shadow); }
+.board.animating .tile { transition: transform .24s cubic-bezier(.2, .8, .2, 1); }
+.board-empty {
+  position: absolute; inset: 0; margin: 0; padding: 24px;
+  display: grid; place-items: center; text-align: center;
+  color: var(--muted); font-size: 15px; pointer-events: none;
+}
+.marquee {
+  position: absolute; z-index: 100000; pointer-events: none;
+  border: 1.5px dashed var(--accent); background: var(--accent-soft); border-radius: 4px;
+}
+
+.readout {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  margin-top: -6px;
+}
+.readout .label { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#reading { font-family: var(--f-display); font-weight: 500; font-size: 20px; letter-spacing: .06em; overflow-wrap: anywhere; min-width: 0; }
+#count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.help { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 24px; color: var(--muted); font-size: 13.5px; margin: 0; padding: 0; list-style: none; }
+.help li { display: flex; gap: 8px; align-items: baseline; }
+.help b { color: var(--fg); font-weight: 700; }
+
+/* Result */
+.result {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 22px clamp(14px, 3vw, 28px) 18px;
+  display: flex; flex-direction: column; gap: 14px;
+  scroll-margin-top: 16px;
+}
+.result-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 14px 24px; }
+.result-head > div:first-child { min-width: 0; }
+.result .eyebrow { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.result h2 { margin: 2px 0 0; font-family: var(--f-display); font-weight: 600; font-size: clamp(24px, 4vw, 34px); letter-spacing: .04em; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.result .orig { margin: 4px 0 0; color: var(--muted); }
+.result .orig strong { color: var(--fg); font-weight: 700; letter-spacing: .04em; }
+.result-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.note { margin: 0; font-size: 13.5px; color: var(--accent); }
+.diagram-scroll { overflow-x: auto; padding-bottom: 4px; }
+#diagram { display: block; width: 100%; height: auto; margin: 0 auto; }
+#diagram .st-face { fill: var(--tile); }
+#diagram .st-edge { fill: var(--tile-edge); }
+#diagram .st-ch { fill: var(--tile-ink); font-family: var(--f-display); font-weight: 600; font-size: 21px; }
+#diagram .st { cursor: pointer; }
+#diagram .st-ring { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0; }
+#diagram .row-label { fill: var(--muted); font-family: var(--f-body); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+#diagram .pair { --c: var(--hc); transition: opacity .15s; }
+#diagram.mono .pair { --c: var(--mono-line); }
+#diagram .pair line { stroke: var(--c); stroke-width: 2.2; stroke-linecap: round; fill: none; }
+#diagram .pair polygon { fill: var(--c); }
+#diagram.drawing .pair line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .55s ease-out forwards; animation-delay: var(--d); }
+#diagram.drawing .pair polygon { opacity: 0; animation: pop .2s ease-out forwards; animation-delay: calc(var(--d) + .45s); }
+#diagram.focus .pair:not(.on) { opacity: .1; }
+#diagram.focus .pair.on line { stroke-width: 3.2; }
+#diagram.focus .st.on .st-ring { opacity: 1; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes pop { to { opacity: 1; } }
+
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  background: var(--btn); color: var(--fg); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 16px; font-weight: 600; font-size: 14px; box-shadow: 0 8px 24px var(--shadow);
+  max-width: calc(100% - 32px); z-index: 10;
+}
+
+.toast:not([hidden]) { display: flex; align-items: center; gap: 14px; }
+.toast-action {
+  background: none; border: 0; padding: 2px 4px; cursor: pointer;
+  color: var(--accent); font-weight: 800; font-size: 14px;
+}
+.toast-action:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.diagram-foot { margin: 0; color: var(--muted); font-size: 13px; max-width: 75ch; }
+
+@media (max-width: 560px) {
+  .brand-tiles span { width: 28px; height: 28px; font-size: 16px; }
+  .toolbar { flex-direction: column; align-items: stretch; }
+  .toolbar .primary { justify-content: center; }
+  .btn kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board.animating .tile { transition: none; }
+  #diagram.drawing .pair line, #diagram.drawing .pair polygon { animation: none; stroke-dashoffset: 0; opacity: 1; }
+}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+
+<main class="wrap">
+  <header class="masthead">
+    <div class="brand">
+      <h1 class="sr-only">Tavolo degli Anagrammi</h1>
+      <span class="eyebrow" aria-hidden="true">Tavolo degli</span>
+      <div class="brand-tiles" aria-hidden="true"><span>A</span><span>N</span><span>A</span><span>G</span><span>R</span><span>A</span><span>M</span><span>M</span><span>I</span></div>
+    </div>
+    <p class="tagline">Scrivi una frase, sposta le tessere finché non dicono qualcos'altro, poi conferma per vedere da dove arriva ogni lettera.</p>
+  </header>
+
+  <form id="phraseForm" class="compose" autocomplete="off">
+    <label for="phrase" id="phraseLabel">Frase di partenza</label>
+    <div class="compose-row">
+      <input id="phrase" name="phrase" type="text" maxlength="80" spellcheck="false" placeholder="Inserisci frase per cominciare">
+      <button type="submit" class="btn" id="buildBtn">Crea tessere</button>
+      <button type="button" class="btn" id="clearBtn" hidden>Svuota tavolo</button>
+    </div>
+  </form>
+
+  <div class="toolbar" role="toolbar" aria-label="Strumenti del tavolo">
+    <div class="tool-group">
+      <button type="button" class="btn" id="alignBtn">Allinea in riga <kbd>A</kbd></button>
+      <button type="button" class="btn" id="selectAllBtn">Seleziona tutto</button>
+      <button type="button" class="btn" id="shuffleBtn">Mescola</button>
+      <button type="button" class="btn" id="resetBtn">Ordine originale</button>
+      <button type="button" class="btn" id="deleteBtn" disabled>Elimina <kbd>Canc</kbd></button>
+    </div>
+    <button type="button" class="btn primary" id="confirmBtn">Conferma anagramma <kbd>Invio</kbd></button>
+  </div>
+
+  <div id="board" class="board" tabindex="0" aria-label="Tavolo delle tessere. Trascina le tessere per riordinarle.">
+    <div id="marquee" class="marquee" hidden></div>
+    <p id="boardEmpty" class="board-empty">Scrivi una frase qui sopra e premi «Crea tessere».<br>Le lettere compariranno su questo tavolo.</p>
+  </div>
+
+  <div class="readout" aria-live="polite">
+    <span class="label">Si legge</span>
+    <span id="reading"></span>
+    <span id="count"></span>
+  </div>
+
+  <ul class="help">
+    <li><span><b>Trascina</b> una tessera per spostarla.</span></li>
+    <li><span><b>Trascina sul tavolo vuoto</b> per disegnare un riquadro e selezionare più tessere.</span></li>
+    <li><span><b>Maiusc + clic</b> aggiunge o toglie una tessera. <b>Doppio clic</b> seleziona una parola intera.</span></li>
+    <li><span><b>Allinea in riga</b> raddrizza la selezione e la mette in fila, lasciando lo spazio tra le parole.</span></li>
+    <li><span>Il tavolo legge dall'alto in basso e da sinistra a destra. Uno spazio largo separa due parole.</span></li>
+    <li><span><b>Canc</b> o <b>Backspace</b> eliminano le tessere selezionate, <b>Ctrl + Z</b> le riporta indietro.</span></li>
+    <li><span><b>Frecce</b> spostano la selezione, <b>Esc</b> la annulla, <b>Ctrl + A</b> seleziona tutto.</span></li>
+    <li><span>Dopo la prima frase puoi <b>aggiungere</b> altre lettere o parole dalla casella in alto.</span></li>
+  </ul>
+
+  <section id="result" class="result" hidden aria-labelledby="resAnagram">
+    <div class="result-head">
+      <div>
+        <p class="eyebrow">Anagramma</p>
+        <h2 id="resAnagram"></h2>
+        <p class="orig">da <strong id="resOriginal"></strong></p>
+      </div>
+      <div class="result-actions">
+        <button type="button" class="btn" id="colorBtn" aria-pressed="true">Linee colorate</button>
+        <button type="button" class="btn" id="copyBtn">Copia testo</button>
+      </div>
+    </div>
+    <p id="sameNote" class="note" hidden>Le lettere sono ancora nell'ordine originale: prova a spostarle.</p>
+    <p id="staleNote" class="note" hidden>Hai cambiato l'anagramma dopo la conferma. Premi «Conferma anagramma» per aggiornare lo schema.</p>
+    <div class="diagram-scroll"><svg id="diagram" role="img" aria-label="Schema che collega ogni lettera della frase originale alla sua posizione nell'anagramma"></svg></div>
+    <p class="diagram-foot">Le lettere uguali sono intercambiabili, quindi le frecce le collegano nell'ordine in cui compaiono: la prima I dell'originale va alla prima I dell'anagramma, la seconda alla seconda, e così via. In questo modo le frecce di lettere uguali non si incrociano mai.</p>
+  </section>
+</main>
+<div id="toast" class="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastAction" class="toast-action" hidden>Annulla</button></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const board = $('board'), marquee = $('marquee'), input = $('phrase');
+  const reading = $('reading'), count = $('count');
+  const result = $('result'), diagram = $('diagram');
+  const GAP = 6;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let T = 46;
+  let tiles = [];          // { id, ch, x, y, rot, el }
+  let originalWords = [];  // [[tileId, ...], ...]
+  let phrase = '';
+  let selected = new Set();
+  let gesture = null, lastTap = null, zTop = 1, animTimer = 0;
+  let lastSig = null, colored = true;
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const bw = () => board.clientWidth;
+  const bh = () => board.clientHeight;
+  const tileSizeFor = (w) => (w < 480 ? 34 : w < 760 ? 40 : 46);
+
+  /* ---------- Phrase & tiles ---------- */
+  function parsePhrase(text) {
+    return text.trim().split(/\s+/)
+      .map((w) => [...w.toLocaleUpperCase('it-IT')].filter((c) => /[\p{L}\p{N}]/u.test(c)))
+      .filter((w) => w.length);
+  }
+
+  function place(t) {
+    t.el.style.transform = `translate(${t.x}px, ${t.y}px) rotate(${t.rot}deg)`;
+  }
+
+  const byId = new Map();
+  let nextId = 0;
+  const tileOf = (id) => byId.get(id);
+  const originalText = () => originalWords.map((w) => w.map((id) => tileOf(id).ch).join('')).join(' ');
+
+  function createTile(ch, id = nextId++) {
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.dataset.id = id;
+    el.textContent = ch;
+    board.appendChild(el);
+    const t = { id, ch, x: 0, y: 0, rot: 0, el };
+    tiles.push(t); byId.set(id, t);
+    nextId = Math.max(nextId, id + 1);
+    return t;
+  }
+
+  // Adds words to the table and to the original phrase, without touching existing tiles.
+  function addPhrase(text) {
+    const words = parsePhrase(text);
+    if (!words.length) return 0;
+    const wasEmpty = !tiles.length;
+    if (wasEmpty) {
+      board.style.height = '';
+      T = tileSizeFor(bw());
+      board.style.setProperty('--t', T + 'px');
+    }
+    const startY = wasEmpty ? null : Math.max(...tiles.map((t) => t.y)) + T + Math.round(T * 0.75);
+    const newWords = words.map((w) => w.map((ch) => createTile(ch)));
+    originalWords.push(...newWords.map((w) => w.map((t) => t.id)));
+    flowLayout(newWords, startY);
+    newWords.flat().forEach(place);
+    bringToFront(newWords.flat());
+    phrase = originalText();
+    setSelected(wasEmpty ? new Set() : new Set(newWords.flat().map((t) => t.id)));
+    updateComposeUI();
+    onTilesChanged();
+    return newWords.flat().length;
+  }
+
+  function updateComposeUI() {
+    const has = tiles.length > 0;
+    $('boardEmpty').hidden = has;
+    $('clearBtn').hidden = !has;
+    $('buildBtn').textContent = has ? 'Aggiungi al tavolo' : 'Crea tessere';
+    $('phraseLabel').textContent = has ? 'Aggiungi lettere o parole' : 'Frase di partenza';
+    input.placeholder = has ? 'Altre lettere o parole da aggiungere' : 'Inserisci frase per cominciare';
+    if (!has) { result.hidden = true; lastSig = null; }
+  }
+
+  /* Snapshots for undo (delete, clear table). */
+  let undoStack = [];
+  function snapshot() {
+    return { T, originalWords: originalWords.map((w) => [...w]), tiles: tiles.map(({ id, ch, x, y, rot }) => ({ id, ch, x, y, rot })) };
+  }
+  function restore(snap) {
+    tiles.forEach((t) => t.el.remove());
+    tiles = []; byId.clear();
+    T = snap.T; board.style.setProperty('--t', T + 'px');
+    snap.tiles.forEach((d) => { const t = createTile(d.ch, d.id); t.x = d.x; t.y = d.y; t.rot = d.rot; });
+    originalWords = snap.originalWords.map((w) => [...w]);
+    phrase = originalText();
+    clampAll();
+    setSelected(new Set());
+    updateComposeUI();
+    onTilesChanged();
+  }
+  function undo() {
+    const snap = undoStack.pop();
+    if (!snap) { toast('Niente da annullare.'); return; }
+    restore(snap);
+    toast('Ripristinato.');
+  }
+
+  function removeTiles(ids) {
+    if (!ids.size) return;
+    undoStack.push(snapshot()); if (undoStack.length > 30) undoStack.shift();
+    tiles = tiles.filter((t) => {
+      if (!ids.has(t.id)) return true;
+      t.el.remove(); byId.delete(t.id); return false;
+    });
+    originalWords = originalWords.map((w) => w.filter((id) => !ids.has(id))).filter((w) => w.length);
+    phrase = originalText();
+    setSelected(new Set());
+    updateComposeUI();
+    onTilesChanged();
+    const n = ids.size;
+    toast(n === 1 ? 'Eliminata 1 lettera.' : `Eliminate ${n} lettere.`, undo);
+  }
+
+  function clearTable() {
+    if (!tiles.length) return;
+    undoStack.push(snapshot());
+    tiles.forEach((t) => t.el.remove());
+    tiles = []; byId.clear(); originalWords = []; phrase = '';
+    board.style.height = '';
+    setSelected(new Set());
+    updateComposeUI();
+    updateReading();
+    input.focus({ preventScroll: true });
+    toast('Tavolo svuotato.', undo);
+  }
+
+  // Lays words out in lines, wrapping when the board is too narrow.
+  // Without startY the block is centred vertically; with it, lines start there and the board grows if needed.
+  function flowLayout(wordsOfTiles, startY = null) {
+    const pad = 16, step = T + GAP, space = Math.round(T * 0.7);
+    const maxW = bw() - pad * 2;
+    const lines = []; let cur = [], curW = 0;
+    for (const w of wordsOfTiles) {
+      const ww = w.length * step - GAP;
+      const add = cur.length ? space + ww : ww;
+      if (cur.length && curW + add > maxW) { lines.push({ words: cur, w: curW }); cur = []; curW = 0; }
+      curW += cur.length ? space + ww : ww;
+      cur.push(w);
+    }
+    if (cur.length) lines.push({ words: cur, w: curW });
+    const lineH = T + Math.round(T * 0.75);
+    const totalH = lines.length * lineH - (lineH - T);
+    const need = (startY === null ? pad : startY) + totalH + pad;
+    if (startY === null ? totalH + pad * 2 > bh() : need > bh()) board.style.height = (need + 8 + board.clientTop * 2) + 'px';
+    let y = startY === null ? Math.max(pad, Math.round((bh() - totalH) / 2)) : startY;
+    for (const L of lines) {
+      let x = Math.max(pad, Math.round((bw() - L.w) / 2));
+      L.words.forEach((w, i) => {
+        if (i) x += space;
+        w.forEach((t) => { t.x = x; t.y = y; t.rot = 0; x += step; });
+        x -= GAP;
+      });
+      y += lineH;
+    }
+  }
+
+  function clampAll() {
+    tiles.forEach((t) => {
+      t.x = clamp(t.x, 0, Math.max(0, bw() - T));
+      t.y = clamp(t.y, 0, Math.max(0, bh() - T));
+      place(t);
+    });
+  }
+
+  function withTransition(fn) {
+    board.classList.add('animating');
+    fn();
+    clearTimeout(animTimer);
+    animTimer = setTimeout(() => board.classList.remove('animating'), 280);
+  }
+
+  /* ---------- Reading the table ---------- */
+  // Groups tiles into rows (by vertical centre), then into words (by horizontal gap).
+  function readArrangement(list) {
+    if (!list.length) return [];
+    const sorted = [...list].sort((a, b) => a.y - b.y);
+    const rows = [];
+    for (const t of sorted) {
+      const cy = t.y + T / 2;
+      let row = rows.find((r) => Math.abs(r.cy - cy) < T * 0.55);
+      if (!row) { row = { cy, items: [] }; rows.push(row); }
+      row.items.push(t);
+      row.cy = row.items.reduce((s, i) => s + i.y + T / 2, 0) / row.items.length;
+    }
+    rows.sort((a, b) => a.cy - b.cy);
+    const words = [];
+    for (const r of rows) {
+      r.items.sort((a, b) => a.x - b.x);
+      let w = [r.items[0]];
+      for (let i = 1; i < r.items.length; i++) {
+        const gap = r.items[i].x - (r.items[i - 1].x + T);
+        if (gap > T * 0.45) { words.push(w); w = []; }
+        w.push(r.items[i]);
+      }
+      words.push(w);
+    }
+    return words;
+  }
+  const wordsText = (words) => words.map((w) => w.map((t) => t.ch).join('')).join(' ');
+  const signature = () => readArrangement(tiles).map((w) => w.map((t) => t.id).join(',')).join('|');
+
+  function updateReading() {
+    reading.textContent = wordsText(readArrangement(tiles)) || '—';
+    count.textContent = !tiles.length ? '' : tiles.length === 1 ? '1 lettera' : `${tiles.length} lettere`;
+  }
+
+  function onTilesChanged() {
+    updateReading();
+    if (!result.hidden) $('staleNote').hidden = signature() === lastSig;
+  }
+
+  /* ---------- Selection ---------- */
+  function setSelected(set) {
+    selected = set;
+    tiles.forEach((t) => t.el.classList.toggle('sel', selected.has(t.id)));
+    updateSelectionUI();
+  }
+  function updateSelectionUI() {
+    const n = selected.size;
+    const kbd = '<kbd>A</kbd>';
+    $('alignBtn').innerHTML = (n ? `Allinea in riga (${n}) ` : 'Allinea in riga ') + kbd;
+    $('deleteBtn').disabled = !n;
+    $('deleteBtn').innerHTML = (n ? `Elimina (${n}) ` : 'Elimina ') + '<kbd>Canc</kbd>';
+  }
+  function selectWordOf(id) {
+    const word = readArrangement(tiles).find((w) => w.some((t) => t.id === id));
+    if (word) setSelected(new Set(word.map((t) => t.id)));
+  }
+  function bringToFront(list) { list.forEach((t) => { t.el.style.zIndex = ++zTop; }); }
+
+  /* ---------- Pointer gestures ---------- */
+  function pt(e) {
+    const r = board.getBoundingClientRect();
+    return { x: e.clientX - r.left - board.clientLeft, y: e.clientY - r.top - board.clientTop };
+  }
+
+  board.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const p = pt(e);
+    // Leave the native resize handle in the bottom-right corner alone.
+    if (p.x > bw() - 14 && p.y > bh() - 14) return;
+    board.focus({ preventScroll: true });
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    const tileEl = e.target.closest('.tile');
+    if (tileEl) {
+      const id = +tileEl.dataset.id;
+      if (additive) {
+        const s = new Set(selected);
+        if (s.has(id)) { s.delete(id); setSelected(s); e.preventDefault(); return; }
+        s.add(id); setSelected(s);
+      } else if (!selected.has(id)) {
+        setSelected(new Set([id]));
+      }
+      const group = tiles.filter((t) => selected.has(t.id));
+      bringToFront(group);
+      group.forEach((t) => t.el.classList.add('dragging'));
+      gesture = { type: 'drag', start: p, id, additive, moved: false, group, orig: group.map((t) => [t.x, t.y]) };
+    } else {
+      gesture = { type: 'marquee', start: p, base: additive ? new Set(selected) : new Set() };
+      if (!additive) setSelected(new Set());
+    }
+    board.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  board.addEventListener('pointermove', (e) => {
+    if (!gesture) return;
+    const p = pt(e);
+    let dx = p.x - gesture.start.x, dy = p.y - gesture.start.y;
+    if (gesture.type === 'drag') {
+      if (!gesture.moved && Math.hypot(dx, dy) < 3) return;
+      gesture.moved = true;
+      const xs = gesture.orig.map((o) => o[0]), ys = gesture.orig.map((o) => o[1]);
+      dx = clamp(dx, -Math.min(...xs), bw() - T - Math.max(...xs));
+      dy = clamp(dy, -Math.min(...ys), bh() - T - Math.max(...ys));
+      gesture.group.forEach((t, i) => { t.x = gesture.orig[i][0] + dx; t.y = gesture.orig[i][1] + dy; place(t); });
+      updateReading();
+    } else {
+      const x = clamp(Math.min(p.x, gesture.start.x), 0, bw()), y = clamp(Math.min(p.y, gesture.start.y), 0, bh());
+      const w = Math.min(Math.abs(dx), bw() - x), h = Math.min(Math.abs(dy), bh() - y);
+      if (w + h < 4) return;
+      Object.assign(marquee.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+      marquee.hidden = false;
+      const s = new Set(gesture.base);
+      tiles.forEach((t) => {
+        if (t.x < x + w && t.x + T > x && t.y < y + h && t.y + T > y) s.add(t.id);
+      });
+      setSelected(s);
+    }
+  });
+
+  function endGesture() {
+    if (!gesture) return;
+    if (gesture.type === 'drag') {
+      gesture.group.forEach((t) => t.el.classList.remove('dragging'));
+      if (!gesture.moved) {
+        if (!gesture.additive) {
+          const now = performance.now();
+          if (lastTap && lastTap.id === gesture.id && now - lastTap.t < 380) { selectWordOf(gesture.id); lastTap = null; }
+          else { setSelected(new Set([gesture.id])); lastTap = { id: gesture.id, t: now }; }
+        }
+      } else {
+        lastTap = null;
+        onTilesChanged();
+      }
+    } else {
+      marquee.hidden = true;
+    }
+    gesture = null;
+  }
+  board.addEventListener('pointerup', endGesture);
+  board.addEventListener('pointercancel', endGesture);
+  board.addEventListener('lostpointercapture', endGesture);
+
+  /* ---------- Actions ---------- */
+  function alignSelected() {
+    const group = tiles.filter((t) => selected.has(t.id));
+    if (!group.length) { toast('Seleziona prima delle tessere: disegna un riquadro sul tavolo.'); return; }
+    const words = readArrangement(group);
+    const space = Math.round(T * 0.7);
+    const y = Math.round(group.reduce((s, t) => s + t.y, 0) / group.length);
+    const startX = Math.min(...words[0].map((t) => t.x));
+    const targets = [];
+    let x = startX;
+    words.forEach((w, wi) => {
+      if (wi) x += space - GAP;
+      w.forEach((t) => { targets.push([t, x]); x += T + GAP; });
+    });
+    const right = x - GAP;
+    let shift = 0;
+    if (right > bw() - 8) shift = bw() - 8 - right;
+    if (startX + shift < 8) shift = 8 - startX;
+    withTransition(() => {
+      targets.forEach(([t, tx]) => {
+        t.x = tx + shift; t.y = clamp(y, 0, bh() - T); t.rot = 0; place(t);
+      });
+    });
+    onTilesChanged();
+  }
+
+  function selectAll() { setSelected(new Set(tiles.map((t) => t.id))); }
+
+  function shuffle() {
+    const pad = 10, placed = [];
+    const order = [...tiles].sort(() => Math.random() - 0.5);
+    withTransition(() => {
+      for (const t of order) {
+        let spot = null;
+        for (let k = 0; k < 80 && !spot; k++) {
+          const x = pad + Math.random() * Math.max(1, bw() - T - pad * 2);
+          const y = pad + Math.random() * Math.max(1, bh() - T - pad * 2);
+          if (placed.every((p) => Math.abs(p.x - x) > T + 6 || Math.abs(p.y - y) > T + 6) || k === 79) spot = { x, y };
+        }
+        t.x = Math.round(spot.x); t.y = Math.round(spot.y);
+        t.rot = Math.round((Math.random() * 16 - 8) * 10) / 10;
+        placed.push(t); place(t);
+      }
+    });
+    bringToFront(order);
+    setSelected(new Set());
+    onTilesChanged();
+  }
+
+  function resetOrder() {
+    withTransition(() => {
+      flowLayout(originalWords.map((ids) => ids.map(tileOf)));
+      tiles.forEach(place);
+    });
+    setSelected(new Set());
+    onTilesChanged();
+  }
+
+  function nudge(dx, dy) {
+    const group = tiles.filter((t) => selected.has(t.id));
+    if (!group.length) return;
+    dx = clamp(dx, -Math.min(...group.map((t) => t.x)), bw() - T - Math.max(...group.map((t) => t.x)));
+    dy = clamp(dy, -Math.min(...group.map((t) => t.y)), bh() - T - Math.max(...group.map((t) => t.y)));
+    group.forEach((t) => { t.x += dx; t.y += dy; place(t); });
+    onTilesChanged();
+  }
+
+  /* ---------- Result diagram ---------- */
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function confirmAnagram(scroll = true) {
+    if (!tiles.length) { toast('Scrivi prima una frase e crea le tessere.'); return; }
+    const words = readArrangement(tiles);
+    const anagramText = wordsText(words);
+    $('resAnagram').textContent = anagramText;
+    $('resOriginal').textContent = phrase;
+    $('sameNote').hidden = words.flat().map((t) => t.ch).join('') !== originalWords.flat().map((id) => tileOf(id).ch).join('');
+    renderDiagram(words.map((w) => w.map((t) => t.id)));
+    lastSig = signature();
+    $('staleNote').hidden = true;
+    result.hidden = false;
+    if (scroll) result.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  function renderDiagram(anagramWords) {
+    const R = 40, G = 6, WS = 24, M = 18, LABEL = 0;
+    const layout = (wordsIds) => {
+      const pos = {}; let x = 0;
+      wordsIds.forEach((w, i) => {
+        if (i) x += WS - G;
+        w.forEach((id) => { pos[id] = x; x += R + G; });
+      });
+      return { pos, width: Math.max(0, x - G) };
+    };
+    const A = layout(anagramWords), O = layout(originalWords);
+    const W = Math.max(A.width, O.width) + M * 2 + LABEL;
+    const rowGap = Math.round(clamp(W * 0.17, 120, 200));
+    const yA = 26, yO = yA + R + rowGap, H = yO + R + 14;
+    const offA = LABEL + (W - LABEL - A.width) / 2, offO = LABEL + (W - LABEL - O.width) / 2;
+
+    const tileSvg = (id, x, y, key) => {
+      const ch = esc(tileOf(id).ch);
+      return `<g class="st" data-i="${key}">
+        <rect class="st-edge" x="${x}" y="${y + 3}" width="${R}" height="${R}" rx="7"/>
+        <rect class="st-face" x="${x}" y="${y}" width="${R}" height="${R}" rx="7"/>
+        <rect class="st-ring" x="${x - 3}" y="${y - 3}" width="${R + 6}" height="${R + 9}" rx="9"/>
+        <text class="st-ch" x="${x + R / 2}" y="${y + R / 2 + 1}" text-anchor="middle" dominant-baseline="central">${ch}</text>
+      </g>`;
+    };
+
+    // Identical letters are interchangeable: pair the k-th occurrence of a letter in the
+    // original with its k-th occurrence in the anagram. Lines of the same letter never cross.
+    const origFlat = originalWords.flat();
+    const origIndex = new Map(origFlat.map((id, i) => [id, i]));
+    const queues = new Map();
+    origFlat.forEach((id) => {
+      const ch = tileOf(id).ch;
+      if (!queues.has(ch)) queues.set(ch, []);
+      queues.get(ch).push(id);
+    });
+    let pairs = '', tilesA = '', tilesO = '';
+    anagramWords.flat().forEach((aid) => {
+      const oid = queues.get(tileOf(aid).ch).shift();
+      const k = origIndex.get(oid);
+      const x1 = offO + O.pos[oid] + R / 2, y1 = yO - 5;
+      const x2 = offA + A.pos[aid] + R / 2, y2 = yA + R + 9;
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      const AL = 10, AW = 5;
+      const bx = x2 - ux * AL, by = y2 - uy * AL;
+      const hue = Math.round((k * 137.508) % 360);
+      pairs += `<g class="pair" data-i="${oid}" style="--hc:hsl(${hue} 62% 72%);--d:${reduceMotion ? 0 : k * 45}ms">
+        <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" pathLength="1"/>
+        <polygon points="${x2.toFixed(1)},${y2.toFixed(1)} ${(bx + nx * AW).toFixed(1)},${(by + ny * AW).toFixed(1)} ${(bx - nx * AW).toFixed(1)},${(by - ny * AW).toFixed(1)}"/>
+      </g>`;
+      tilesA += tileSvg(aid, offA + A.pos[aid], yA, oid);
+      tilesO += tileSvg(oid, offO + O.pos[oid], yO, oid);
+    });
+    diagram.style.maxWidth = W + 'px';
+    diagram.style.minWidth = Math.round(W * 26 / R) + 'px'; // keep tiles at least ~26px wide; scroll beyond that
+    diagram.innerHTML =
+      `<text class="row-label" x="${offA}" y="${yA - 10}">ANAGRAMMA</text>` +
+      `<text class="row-label" x="${offO}" y="${yO + R + 17}">ORIGINALE</text>` +
+      pairs + tilesA + tilesO;
+    diagram.setAttribute('viewBox', `0 0 ${W} ${H + 14}`);
+    diagram.classList.toggle('mono', !colored);
+    diagram.classList.remove('drawing'); void diagram.getBoundingClientRect();
+    diagram.classList.add('drawing');
+  }
+
+  function highlight(id) {
+    diagram.classList.toggle('focus', id !== null);
+    diagram.querySelectorAll('.on').forEach((n) => n.classList.remove('on'));
+    if (id !== null) diagram.querySelectorAll(`[data-i="${id}"]`).forEach((n) => n.classList.add('on'));
+  }
+  diagram.addEventListener('pointerover', (e) => {
+    const g = e.target.closest('[data-i]');
+    highlight(g ? +g.dataset.i : null);
+  });
+  diagram.addEventListener('pointerleave', () => highlight(null));
+
+  /* ---------- Misc UI ---------- */
+  let toastTimer = 0;
+  let toastAction = null;
+  function toast(msg, action = null) {
+    const el = $('toast');
+    $('toastMsg').textContent = msg;
+    toastAction = action;
+    $('toastAction').hidden = !action;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; toastAction = null; }, action ? 6000 : 2600);
+  }
+  $('toastAction').addEventListener('click', () => {
+    const fn = toastAction;
+    $('toast').hidden = true; toastAction = null;
+    if (fn) fn();
+  });
+
+
+  $('phraseForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!parsePhrase(input.value).length) { toast('Scrivi almeno una lettera.'); input.focus(); return; }
+    const hadTiles = tiles.length > 0;
+    const n = addPhrase(input.value);
+    input.value = '';
+    if (hadTiles) toast(n === 1 ? 'Aggiunta 1 lettera, è selezionata.' : `Aggiunte ${n} lettere, sono selezionate.`);
+  });
+  $('clearBtn').addEventListener('click', clearTable);
+  $('deleteBtn').addEventListener('click', () => removeTiles(new Set(selected)));
+  $('alignBtn').addEventListener('click', alignSelected);
+  $('selectAllBtn').addEventListener('click', selectAll);
+  $('shuffleBtn').addEventListener('click', shuffle);
+  $('resetBtn').addEventListener('click', resetOrder);
+  $('confirmBtn').addEventListener('click', () => { confirmAnagram(); });
+  $('colorBtn').addEventListener('click', () => {
+    colored = !colored;
+    $('colorBtn').setAttribute('aria-pressed', String(colored));
+    diagram.classList.toggle('mono', !colored);
+  });
+  $('copyBtn').addEventListener('click', () => {
+    const text = `${phrase} → ${$('resAnagram').textContent}`;
+    const done = () => toast('Testo copiato.');
+    const fallback = () => {
+      const r = document.createRange(); r.selectNodeContents($('resAnagram'));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      toast('Copia non disponibile qui: il testo è selezionato, usa Ctrl + C.');
+    };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (_) { fallback(); }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.target.closest('input, textarea')) {
+      // In an empty box Ctrl + Z has no text to undo, so it undoes the last table change.
+      if (mod && e.key.toLowerCase() === 'z' && !e.target.value) { e.preventDefault(); undo(); }
+      return;
+    }
+    const k = e.key;
+    if (mod && k.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
+    else if (!mod && !e.altKey && k.toLowerCase() === 'a') { e.preventDefault(); alignSelected(); }
+    else if (k === 'Escape') setSelected(new Set());
+    else if ((k === 'Delete' || k === 'Backspace') && selected.size) { e.preventDefault(); removeTiles(new Set(selected)); }
+    else if (mod && k.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    else if (k === 'Enter' && !e.target.closest('button')) { e.preventDefault(); confirmAnagram(); }
+    else if (k.startsWith('Arrow') && selected.size) {
+      e.preventDefault();
+      const s = e.shiftKey ? 12 : 2;
+      nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
+    }
+  });
+
+  // When the table gets narrower than the tiles (phone rotation, small window),
+  // reflow the current anagram instead of piling tiles against the edge.
+  function fitToBoard() {
+    if (!tiles.length) return;
+    const right = Math.max(...tiles.map((t) => t.x)) + T;
+    const newT = tileSizeFor(bw());
+    if (right <= bw() && newT >= T) { clampAll(); return; }
+    const words = readArrangement(tiles);
+    T = Math.min(T, newT);
+    board.style.setProperty('--t', T + 'px');
+    flowLayout(words);
+    tiles.forEach(place);
+    updateReading();
+  }
+  let lastBoardW = bw();
+  if ('ResizeObserver' in window) new ResizeObserver(() => {
+    if (gesture) return;
+    if (bw() !== lastBoardW) { lastBoardW = bw(); fitToBoard(); } else clampAll();
+  }).observe(board);
+
+  /* ---------- Start: empty table ---------- */
+  updateSelectionUI();
+  updateReading();
+  input.focus({ preventScroll: true });
+})();
+</script>
+</body>
+</html>
